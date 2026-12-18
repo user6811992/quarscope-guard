@@ -1,0 +1,51 @@
+{
+  "name": "quarscope-guard",
+  "version": "0.1.0",
+  "description": "QuarScope Guard - local-first write-amplification guard for AI agent harnesses",
+  "type": "module",
+  "license": "MIT",
+  "author": "QuarScope",
+  "homepage": "https://github.com/user6811992/quarscope-guard",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/user6811992/quarscope-guard.git"
+  },
+  "bugs": {
+    "url": "https://github.com/user6811992/quarscope-guard/issues"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "bin": {
+    "quarscope-guard": "./bin/quarscope-guard.mjs",
+    "quarscope-guard-mcp": "./bin/quarscope-guard-mcp.mjs"
+  },
+  "exports": {
+    ".": "./src/core.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "skills",
+    "adapters",
+    "LICENSE",
+    "README.md",
+    "SECURITY.md",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "scripts": {
+    "test": "node --test tests/core.test.mjs tests/mcp.test.mjs adapters/opencode/quarscope-guard/tests/register.test.mjs",
+    "test:python": "python -m unittest discover -s adapters/hermes/quarscope-guard/tests -p \"test_*.py\"",
+    "start": "node bin/quarscope-guard.mjs report"
+  },
+  "keywords": [
+    "quarscope",
+    "ssd",
+    "write-amplification",
+    "local-first",
+    "ai-agents",
+    "opencode",
+    "hermes",
+    "mcp"
+  ]
+}
