@@ -21,14 +21,15 @@ QuarScope Guard is a harness-agnostic utility for catching and avoiding this.
 Requires Node.js 22.13+.
 
 ```bash
-git clone https://github.com/user6811992/quarscope-guard
-cd quarscope-guard
-npm link          # puts quarscope-guard and quarscope-guard-mcp on PATH
+npm install -g quarscope-guard
+quarscope-guard --version
 ```
 
-Or run without installing:
+Or run from a checkout without installing:
 
 ```bash
+git clone https://github.com/user6811992/quarscope-guard
+cd quarscope-guard
 node bin/quarscope-guard.mjs report
 ```
 
