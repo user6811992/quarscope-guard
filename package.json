@@ -8,7 +8,7 @@
   "homepage": "https://github.com/user6811992/quarscope-guard",
   "repository": {
     "type": "git",
-    "url": "https://github.com/user6811992/quarscope-guard.git"
+    "url": "git+https://github.com/user6811992/quarscope-guard.git"
   },
   "bugs": {
     "url": "https://github.com/user6811992/quarscope-guard/issues"
@@ -17,8 +17,8 @@
     "node": ">=22.13"
   },
   "bin": {
-    "quarscope-guard": "./bin/quarscope-guard.mjs",
-    "quarscope-guard-mcp": "./bin/quarscope-guard-mcp.mjs"
+    "quarscope-guard": "bin/quarscope-guard.mjs",
+    "quarscope-guard-mcp": "bin/quarscope-guard-mcp.mjs"
   },
   "exports": {
     ".": "./src/core.mjs"
