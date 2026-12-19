@@ -112,8 +112,8 @@ It registers the `quarscope_guard` tool, a bundled skill, and an
 ## What it checks
 
 - **Host write rate**: Linux `/proc/diskstats` (plus per-process
-  `/proc/<pid>/io` attribution), Windows physical-disk `_Total` CIM counter,
-  macOS BSD `iostat` (combined read+write).
+  `/proc/<pid>/io` attribution), Windows physical-disk `_Total` CIM raw counter
+  delta over the sample window, macOS BSD `iostat` (combined read+write).
 - **Known state roots**: OpenCode, Hermes/Heretic, QuarScope Harness/RE, Codex
   CLI, Claude Code, Cursor, Gemini/Antigravity, Aider, `<cwd>/data`, plus any
   `--root`.
@@ -159,7 +159,13 @@ platform coverage, and troubleshooting.
 - `ok` means thresholds were not exceeded, not that a drive is healthy.
 - Per-process attribution is Linux-only; Windows/macOS see system write rate and
   state-file analysis only.
-- macOS `iostat` reports combined read+write throughput, not writes alone.
+- macOS `iostat` reports combined read+write throughput, not writes alone, and
+  samples on a 1-second interval. Windows reads the raw CIM `_Total` counter
+  twice across the sample window (falling back to an instantaneous reading with
+  a `disk_write.note` if the raw counter is unavailable). Sample windows are
+  clamped to 0.1–10 s.
+- Nested symlinks/junctions are skipped during state scans; an explicitly
+  passed root that is itself a symlink is resolved and scanned.
 - The OpenCode `execute.before` hook blocks only narrow high-confidence unbounded
   log-writing shell patterns; legitimate bounded commands pass through.
 - Thresholds are warnings, not hard caps; active/bursty workloads can trip them.

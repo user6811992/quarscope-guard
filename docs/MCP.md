@@ -17,12 +17,19 @@ No network connections, no filesystem writes, no telemetry.
 | `sample_ms` | integer 0–10000 | `2000` | Live write-rate sample window; `0` skips sampling. |
 | `smart_device` | string | none | `smartctl` device for SMART/TBW attributes. |
 
+Arguments are validated against this schema: unknown fields, wrong types,
+non-integer or out-of-range `sample_ms`, and non-object `arguments` return a
+JSON-RPC `-32602` error instead of running the report.
+
 The response content is a JSON text block with the same shape as
 `quarscope-guard report` (see [CLI.md](CLI.md)). Tool failures return
 `isError: true` with a short text explanation.
 
 Supported MCP methods: `initialize`, `notifications/initialized`, `ping`,
 `tools/list`, `tools/call`, `resources/list` (empty), `prompts/list` (empty).
+`initialize` negotiates one of the supported protocol versions (`2025-06-18`,
+`2025-03-26`, `2024-11-05`); an unknown requested version falls back to
+`2025-06-18`. An empty JSON-RPC batch returns a `-32600` invalid-request error.
 
 ## Client setup
 
