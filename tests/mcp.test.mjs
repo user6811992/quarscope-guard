@@ -9,6 +9,7 @@ import { TOOL_NAME } from "../src/mcp-server.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BIN = path.join(ROOT, "bin", "quarscope-guard.mjs");
+const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
 
 function runMcp(lines) {
   return new Promise((resolve, reject) => {
@@ -67,6 +68,7 @@ test("MCP server handles initialize, tools/list and tools/call", async () => {
     const init = messages.find((message) => message.id === 1);
     assert.equal(init.result.protocolVersion, "2025-06-18");
     assert.equal(init.result.serverInfo.name, "quarscope-guard");
+    assert.equal(init.result.serverInfo.version, PKG.version);
 
     const list = messages.find((message) => message.id === 2);
     assert.equal(list.result.tools.length, 1);

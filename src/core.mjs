@@ -9,7 +9,11 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 
-export const VERSION = "0.1.0";
+// Single source of truth: package.json "version". Keeps CLI, report JSON, and
+// MCP serverInfo in sync with the published package version.
+export const VERSION = JSON.parse(
+  fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+).version;
 
 export const DEFAULTS = {
   sampleMs: 2000,
