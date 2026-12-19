@@ -48,7 +48,7 @@ Sample output (abridged):
 ```json
 {
   "ok": true,
-  "version": "0.1.2",
+  "version": "0.1.3",
   "platform": "linux",
   "disk_write": { "bytes_per_sec": 12400, "gib_per_day": 1.0, "method": "proc-diskstats" },
   "process_writers": [
