@@ -28,7 +28,8 @@ hooks, and skills where a harness supports them.
    - skill `quarscope-guard` (auto-invoked on SSD/disk-write topics)
    - `execute.before` hook: blocks shell commands matching narrow unbounded log
      writer patterns (`while true`/`while :` loops or `yes` streams redirected
-     to a disk file, not `/dev/null`). Set `QUARSCOPE_GUARD_BLOCK=0` to disable.
+     to a disk file; `/dev/null` and Windows `NUL` sinks are ignored, quoted or
+     unquoted). Set `QUARSCOPE_GUARD_BLOCK=0` to disable.
 
 Environment overrides: `QUARSCOPE_GUARD_BIN` (executable), `QUARSCOPE_GUARD_CLI`
 (path to `bin/quarscope-guard.mjs`), `QUARSCOPE_GUARD_NODE`.

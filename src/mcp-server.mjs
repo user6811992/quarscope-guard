@@ -46,6 +46,62 @@ export const TOOL_SCHEMA = {
   additionalProperties: false,
 };
 
+export const SUPPORTED_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
+export const DEFAULT_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
+
+function schemaError(schema, value, where) {
+  if (schema.type === "object") {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+      return `${where} must be an object`;
+    }
+    const properties = schema.properties || {};
+    if (schema.additionalProperties === false) {
+      for (const key of Object.keys(value)) {
+        if (!Object.prototype.hasOwnProperty.call(properties, key)) {
+          return `${where}.${key} is not allowed`;
+        }
+      }
+    }
+    for (const [key, propertySchema] of Object.entries(properties)) {
+      if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
+      const error = schemaError(propertySchema, value[key], `${where}.${key}`);
+      if (error) return error;
+    }
+    return null;
+  }
+  if (schema.type === "array") {
+    if (!Array.isArray(value)) return `${where} must be an array`;
+    if (schema.items) {
+      for (let index = 0; index < value.length; index += 1) {
+        const error = schemaError(schema.items, value[index], `${where}[${index}]`);
+        if (error) return error;
+      }
+    }
+    return null;
+  }
+  if (schema.type === "string") {
+    return typeof value === "string" ? null : `${where} must be a string`;
+  }
+  if (schema.type === "boolean") {
+    return typeof value === "boolean" ? null : `${where} must be a boolean`;
+  }
+  if (schema.type === "integer") {
+    if (typeof value !== "number" || !Number.isInteger(value)) return `${where} must be an integer`;
+    if (typeof schema.minimum === "number" && value < schema.minimum) {
+      return `${where} must be >= ${schema.minimum}`;
+    }
+    if (typeof schema.maximum === "number" && value > schema.maximum) {
+      return `${where} must be <= ${schema.maximum}`;
+    }
+    return null;
+  }
+  return null;
+}
+
+export function validateToolArguments(value) {
+  return schemaError(TOOL_SCHEMA, value, "arguments");
+}
+
 function rpcResult(id, result) {
   return { jsonrpc: "2.0", id, result };
 }
@@ -85,8 +141,11 @@ export function createMcpHandler({ runReport = buildReport } = {}) {
       }
       if (method === "initialize") {
         const requested = typeof params?.protocolVersion === "string" ? params.protocolVersion : null;
+        const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(requested)
+          ? requested
+          : DEFAULT_PROTOCOL_VERSION;
         return rpcResult(id, {
-          protocolVersion: requested || "2024-11-05",
+          protocolVersion,
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: "quarscope-guard", version: VERSION },
         });
@@ -100,10 +159,16 @@ export function createMcpHandler({ runReport = buildReport } = {}) {
       if (method === "resources/list") return rpcResult(id, { resources: [] });
       if (method === "prompts/list") return rpcResult(id, { prompts: [] });
       if (method === "tools/call") {
-        const name = params?.name;
+        if (params === null || typeof params !== "object" || Array.isArray(params)) {
+          return rpcError(id, -32602, "invalid params");
+        }
+        const name = params.name;
         if (name !== TOOL_NAME) return rpcError(id, -32602, `unknown tool: ${String(name)}`);
+        const args = params.arguments === undefined ? {} : params.arguments;
+        const argumentError = validateToolArguments(args);
+        if (argumentError) return rpcError(id, -32602, argumentError);
         try {
-          const report = await runReport(toolInputToOptions(params?.arguments || {}));
+          const report = await runReport(toolInputToOptions(args));
           return rpcResult(id, {
             content: [{ type: "text", text: JSON.stringify(report, null, 2) }],
             isError: false,
@@ -144,6 +209,10 @@ export async function startMcpServer({
       continue;
     }
     if (Array.isArray(message)) {
+      if (message.length === 0) {
+        send(rpcError(null, -32600, "invalid request: empty batch"));
+        continue;
+      }
       const responses = [];
       for (const item of message) {
         const response = await handle(item);

@@ -52,6 +52,40 @@ test("findWastefulCommand matches unbounded disk writers only", () => {
   assert.equal(findWastefulCommand({ command: "yes hello | tee /tmp/x.log" }).id, "yes-log-loop");
   assert.equal(findWastefulCommand({ command: "while true; do date; done | head -n 5" }), null);
   assert.equal(findWastefulCommand({ command: "echo hi > /dev/null" }), null);
+
+  // Harmless device sinks: /dev/null (quoted, appended, tee) and Windows NUL.
+  for (const command of [
+    "while true; do echo x > /dev/null; done",
+    "while true; do echo x >> /dev/null; done",
+    'while true; do echo x > "/dev/null"; done',
+    'while true; do echo x >> "/dev/null"; done',
+    "while true; do echo x >>/dev/null; done",
+    "while true; do echo x >| /dev/null; done",
+    "while true; do echo x 2>&1; done",
+    "while true; do echo x >&2; done",
+    "while true; do echo x > NUL; done",
+    'while true; do echo x >> "NUL"; done',
+    "while true; do echo x | tee /dev/null; done",
+    'while true; do echo x | tee "/dev/null"; done',
+    'yes hello | tee "/dev/null"',
+    "yes hello | head -n 5 > /dev/null",
+  ]) {
+    assert.equal(findWastefulCommand({ command }), null, command);
+  }
+
+  // Real disk targets stay blocked.
+  for (const [command, id] of [
+    ["while true; do echo x >> log.txt; done", "unbounded-log-loop"],
+    ['while true; do echo x > "log.txt"; done', "unbounded-log-loop"],
+    ["while true; do echo x >| log.txt; done", "unbounded-log-loop"],
+    ["while true; do echo x | tee /tmp/x.log; done", "unbounded-log-loop"],
+    ['while true; do echo x | tee -a "log.txt"; done', "unbounded-log-loop"],
+    ["yes hello | tee /tmp/x.log", "yes-log-loop"],
+    ["yes hello | tee -a log.txt", "yes-log-loop"],
+    ["yes hello | head -n 5 > /tmp/out.log", "yes-log-loop"],
+  ]) {
+    assert.equal(findWastefulCommand({ command })?.id, id, command);
+  }
 });
 
 test("buildCliArgs maps root and sample_ms", () => {

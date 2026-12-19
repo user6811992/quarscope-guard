@@ -15,6 +15,8 @@ import {
   scanRoot,
   buildReport,
   parseArgs,
+  windowsRawRate,
+  systemSample,
 } from "../src/core.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -40,6 +42,30 @@ test("parseMacIostat returns combined throughput from the last data line", () =>
   assert.match(parsed.note, /read\+write/);
   assert.equal(parseMacIostat("no numbers here"), null);
 });
+
+test("windowsRawRate computes bytes per second from raw counter deltas", () => {
+  assert.equal(windowsRawRate(1000, 5000, 2), 2000);
+  assert.equal(windowsRawRate(5000, 5000, 2), 0);
+  assert.equal(windowsRawRate(5000, 4000, 2), null);
+  assert.equal(windowsRawRate(1000, 5000, 0), null);
+  assert.equal(windowsRawRate(Number.NaN, 5000, 1), null);
+});
+
+test(
+  "Windows systemSample waits for the requested sample window",
+  { skip: process.platform !== "win32" },
+  async () => {
+    const started = Date.now();
+    const sample = await systemSample(1000);
+    const elapsed = Date.now() - started;
+    assert.equal(sample.disk.method, "win-cim");
+    if (sample.disk.bytes_per_sec !== null && !sample.disk.note) {
+      assert.ok(elapsed >= 1000, `expected >= 1000ms sample window, got ${elapsed}ms`);
+    } else {
+      assert.ok(sample.disk.note, "an unsampled fallback must explain itself in note");
+    }
+  },
+);
 
 test("parseSmartctl extracts key endurance attributes", () => {
   const text = [

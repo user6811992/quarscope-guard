@@ -59,15 +59,82 @@ export function buildCliArgs(input = {}) {
   return args;
 }
 
+// Device sinks that never write to disk (unquoted, quoted, or Windows NUL).
+const HARMLESS_SINKS = new Set(["/dev/null", "/dev/zero", "/dev/stdout", "/dev/stderr", "nul"]);
+
+function isHarmlessTarget(target) {
+  return HARMLESS_SINKS.has(String(target).trim().toLowerCase());
+}
+
+function redirectTargets(text) {
+  const targets = [];
+  const re = /(?:>>|>\||>)\s*(?:"([^"]*)"|'([^']*)'|([^\s;&|<>()]+))/g;
+  let match;
+  while ((match = re.exec(text))) {
+    const target = match[1] ?? match[2] ?? match[3] ?? "";
+    if (target) targets.push(target);
+  }
+  return targets;
+}
+
+function teeTargets(text) {
+  const targets = [];
+  const re = /\btee\b([^\n;|&<>]*)/g;
+  let match;
+  while ((match = re.exec(text))) {
+    const tokenRe = /"([^"]*)"|'([^']*)'|([^\s"'<>|;&]+)/g;
+    let token;
+    while ((token = tokenRe.exec(match[1] || ""))) {
+      const value = token[1] ?? token[2] ?? token[3] ?? "";
+      if (!value || value.startsWith("-")) continue;
+      targets.push(value);
+    }
+  }
+  return targets;
+}
+
+function hasRedirectDiskTarget(text) {
+  return redirectTargets(text).some((target) => !isHarmlessTarget(target));
+}
+
+function hasTeeDiskTarget(text) {
+  return teeTargets(text).some((target) => !isHarmlessTarget(target));
+}
+
+function hasDiskWriteTarget(text) {
+  return hasRedirectDiskTarget(text) || hasTeeDiskTarget(text);
+}
+
+const UNBOUNDED_LOOP_RE = /\bwhile\s+(?:true\b|:)/gi;
+
+function unboundedLoopWritesDisk(command) {
+  UNBOUNDED_LOOP_RE.lastIndex = 0;
+  let match;
+  while ((match = UNBOUNDED_LOOP_RE.exec(command))) {
+    const window = command.slice(match.index, match.index + match[0].length + 240);
+    if (hasDiskWriteTarget(window)) return true;
+  }
+  return false;
+}
+
+function yesStreamWritesDisk(command) {
+  if (!/\byes\b/i.test(command)) return false;
+  const pipe = command.indexOf("|");
+  if (pipe === -1) return false;
+  const downstream = command.slice(pipe + 1);
+  if (hasTeeDiskTarget(downstream)) return true;
+  return /\bhead\b/i.test(downstream) && hasRedirectDiskTarget(downstream);
+}
+
 export const WASTE_PATTERNS = [
   {
     id: "unbounded-log-loop",
-    re: /\bwhile\s+(?:true\b|:)[\s\S]{0,240}(?:>>?\s*(?!\/dev\/null\b)[^\s;&|]+|\btee\s+(?!\/dev\/null\b)[^\s;&|]+)/i,
+    test: (command) => unboundedLoopWritesDisk(command),
     reason: "unbounded loop writing to a disk file",
   },
   {
     id: "yes-log-loop",
-    re: /\byes\b[^\n|]*\|\s*(?:tee\s+(?!\/dev\/null\b)[^\s;&|]+|head\b[^\n]*>>?\s*(?!\/dev\/null\b)[^\s;&|]+)/i,
+    test: (command) => yesStreamWritesDisk(command),
     reason: "unbounded stream writing to a disk file",
   },
 ];
@@ -84,7 +151,7 @@ export function findWastefulCommand(input) {
           : "";
   if (!command) return null;
   for (const pattern of WASTE_PATTERNS) {
-    if (pattern.re.test(command)) return pattern;
+    if (pattern.test(command)) return pattern;
   }
   return null;
 }

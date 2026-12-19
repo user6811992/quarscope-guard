@@ -20,9 +20,9 @@ Arguments: optional `root` (extra state directory) and `sample_ms` (0-10000;
 ## `execute.before` hook
 
 Blocks high-confidence shell commands that create unbounded log writers
-(`while true`/`while :` loops or `yes` streams redirected to a disk file, not
-`/dev/null`). Set `QUARSCOPE_GUARD_BLOCK=0` to disable the block. Bounded
-commands pass through.
+(`while true`/`while :` loops or `yes` streams redirected to a disk file;
+`/dev/null` and Windows `NUL` sinks are ignored, quoted or unquoted). Set
+`QUARSCOPE_GUARD_BLOCK=0` to disable the block. Bounded commands pass through.
 
 ## Install
 

@@ -28,7 +28,7 @@ exit `2`. Consumers should check `findings` / `status` rather than the exit code
 |---|---|---|
 | `--root <dir>` | none | Add a state directory to scan (repeatable). Labels it `custom`. |
 | `--no-defaults` | off | Skip built-in harness state paths. |
-| `--sample-ms <ms>` | `2000` | Disk write-rate sample window (`0` skips the live sample). |
+| `--sample-ms <ms>` | `2000` | Disk write-rate sample window, clamped to 100–10000 ms (`0` skips the live sample). |
 | `--warn-mbps <n>` | `0.375` | Warn threshold in MiB/s. |
 | `--crit-mbps <n>` | `2` | Critical threshold in MiB/s. |
 | `--wal-warn-mb <n>` | `64` | SQLite WAL size warning threshold in MiB. |
@@ -40,7 +40,8 @@ exit `2`. Consumers should check `findings` / `status` rather than the exit code
 
 ## Built-in harness roots
 
-Missing directories are skipped. Symlinks are not followed; `.git`,
+Missing directories are skipped. Nested symlinks/junctions are not followed; an
+explicitly passed root that is itself a symlink is resolved and scanned. `.git`,
 `node_modules`, `__pycache__`, and `.venv` are skipped during walks.
 
 | Harness | Paths |
@@ -146,13 +147,19 @@ drive is healthy.
 | Platform | Host write counter | Per-process attribution |
 |---|---|---|
 | Linux | `/proc/diskstats` field 10 (sectors written × 512) | `/proc/<pid>/io` `write_bytes` delta for readable processes |
-| Windows | `Win32_PerfFormattedData_PerfDisk_PhysicalDisk` `_Total` `DiskWriteBytesPersec` | Not available (use Resource Monitor/ETW) |
+| Windows | `Win32_PerfRawData_PerfDisk_PhysicalDisk` `_Total` `DiskWriteBytesPersec` delta over the sample window | Not available (use Resource Monitor/ETW) |
 | macOS | BSD `iostat -d -w 1 -c 2 disk0` combined read+write throughput | Not available |
 | Other | Unavailable (`bytes_per_sec: null`) | Not available |
 
 Host bytes written are a lower bound: filesystem metadata/journal writes and SSD
 NAND write amplification are additional. Use `smartctl`/vendor tools for
 drive-level endurance.
+
+Windows sampling reads the raw `_Total` counter before and after the sample
+window. If the raw counter is unavailable it falls back to a single
+`Win32_PerfFormattedData_PerfDisk_PhysicalDisk` reading and sets
+`disk_write.note` explaining that the sample window was not applied. On macOS,
+`iostat` samples on a fixed 1-second interval regardless of `--sample-ms`.
 
 ## Maintenance guidance (read-only tool)
 

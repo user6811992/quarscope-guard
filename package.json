@@ -30,6 +30,9 @@
     "docs",
     "skills",
     "adapters",
+    "tests",
+    "!**/__pycache__",
+    "!**/*.py[cod]",
     "LICENSE",
     "README.md",
     "SECURITY.md",
@@ -37,7 +40,7 @@
   ],
   "scripts": {
     "test": "node --test tests/core.test.mjs tests/mcp.test.mjs adapters/opencode/quarscope-guard/tests/register.test.mjs",
-    "test:python": "python -m unittest discover -s adapters/hermes/quarscope-guard/tests -p \"test_*.py\"",
+    "test:python": "python -B -m unittest discover -s adapters/hermes/quarscope-guard/tests -p \"test_*.py\"",
     "smoke": "node scripts/smoke-test.mjs",
     "start": "node bin/quarscope-guard.mjs report"
   },

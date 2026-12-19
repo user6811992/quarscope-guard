@@ -25,7 +25,7 @@ tests/                      node:test suites for core and MCP
 1. `collectRoots()` merges explicit `--root`/`roots` entries with existing
    built-in harness state directories from `defaultRootDefs()`. Each root is
    labelled with its harness name; duplicates are skipped.
-2. `scanRoot()` walks each root (max entries/depth, skipping symlinks and
+2. `scanRoot()` walks each root (max entries/depth, skipping nested symlinks and
    dependency/cache noise), collecting file sizes/mtimes. It derives:
    - SQLite databases and their `-wal`/`-shm` sidecar sizes
    - `.log` file totals and largest logs
@@ -34,8 +34,12 @@ tests/                      node:test suites for core and MCP
 3. `systemSample()` samples the host write counter for `sample_ms`:
    - Linux: before/after `/proc/diskstats` plus `/proc/<pid>/io` `write_bytes`
      deltas for readable processes → `process_writers`
-   - Windows: CIM physical-disk `_Total` `DiskWriteBytesPersec`
-   - macOS: BSD `iostat -d -w 1 -c 2 disk0` combined throughput
+   - Windows: `Win32_PerfRawData_PerfDisk_PhysicalDisk` `_Total`
+     `DiskWriteBytesPersec` before/after delta over the sample window (falls
+     back to one formatted CIM reading with a `note` if the raw counter is
+     unavailable)
+   - macOS: BSD `iostat -d -w 1 -c 2 disk0` combined throughput (fixed 1 s
+     interval)
 4. `buildReport()` adds write-rate findings, sets `status` (`ok`/`warn`/
    `critical`), optionally attaches `smart` attributes via `smartctl -A`, and
    returns JSON.
@@ -47,7 +51,8 @@ tests/                      node:test suites for core and MCP
 - No file writes, deletes, renames, or chmod.
 - No process signals or kills.
 - No network sockets or DNS lookups.
-- Symlinks are skipped during scans (no symlink traversal).
+- Nested symlinks/junctions are skipped during walks (no link traversal); an
+  explicitly passed root path that is itself a symlink is resolved and scanned.
 - File contents are not read for state scanning; only metadata and sidecar
   sizes. `/proc` counters and optional `smartctl` output are read for metrics.
 - No telemetry or persistent state.
@@ -57,7 +62,7 @@ tests/                      node:test suites for core and MCP
 | Platform | Write counter | Per-process | Notes |
 |---|---|---|---|
 | Linux | `/proc/diskstats` write sectors | `/proc/<pid>/io` delta | Primary target; root-like access may improve coverage |
-| Windows | CIM `Win32_PerfFormattedData_PerfDisk_PhysicalDisk` `_Total` | — | Requires PowerShell/CIM; ~0.5s per sample |
+| Windows | CIM `Win32_PerfRawData_PerfDisk_PhysicalDisk` `_Total` raw counter delta over the sample window | — | Requires PowerShell/CIM; formatted single-shot fallback noted |
 | macOS | BSD `iostat` | — | Combined read+write, not writes alone |
 
 Other platforms return `bytes_per_sec: null` with a note but still scan state

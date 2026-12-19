@@ -34,8 +34,9 @@ Expected:
   `roots`, `findings`, `status`.
 - On Linux, `disk_write.method` is `proc-diskstats` and `process_writers` may
   list processes you own.
-- On Windows, `disk_write.method` is `win-cim` (or `skipped` with
-  `--sample-ms 0`); `process_writers` is empty with a note.
+- On Windows, `disk_write.method` is `win-cim` and the raw `_Total` CIM counter
+  is sampled across the requested window (or `skipped` with `--sample-ms 0`);
+  `process_writers` is empty with a note.
 - On macOS, `disk_write.method` is `iostat-macos` (combined read+write).
 - Missing harness directories are normal; `roots` includes only what exists.
 - `ok`/`warn`/`critical` reflect thresholds; the CLI exits `0` for all three.
@@ -101,7 +102,7 @@ agent to run the CLI/tool, report results, and avoid destructive cleanup.
 
 - Linux per-process attribution, Windows CIM sampling, and macOS `iostat`
   parsing are only fully exercised on those real operating systems; unit tests
-  cover parsers and the Windows path was exercised manually.
+  cover parsers, and a Windows-only test verifies the sampling window.
 - `smartctl` output is parsed defensively and depends on the drive exposing
   standard NVMe/SATA attributes; tests cover the parser only.
 - Sample windows can miss bursty workloads; run the report during the suspected

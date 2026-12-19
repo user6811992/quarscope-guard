@@ -402,7 +402,14 @@ async function linuxSystemSample(sampleMs) {
   }
 }
 
-function windowsDiskWriteRate() {
+export function windowsRawRate(before, after, seconds) {
+  if (![before, after, seconds].every(Number.isFinite) || seconds <= 0) return null;
+  const delta = after - before;
+  if (delta < 0) return null;
+  return Math.round(delta / seconds);
+}
+
+function windowsFormattedWriteRate() {
   const script =
     "$d=(Get-CimInstance -ClassName Win32_PerfFormattedData_PerfDisk_PhysicalDisk " +
     "-Filter \"Name='_Total'\" -ErrorAction SilentlyContinue).DiskWriteBytesPersec; " +
@@ -422,6 +429,50 @@ function windowsDiskWriteRate() {
   } catch (error) {
     return { bytes_per_sec: null, method: "win-cim", note: String(error.message || error) };
   }
+}
+
+function windowsDiskWriteRate(sampleMs = DEFAULTS.sampleMs) {
+  const windowMs = Math.min(Math.max(Math.round(sampleMs), 100), 10000);
+  const script = [
+    "$ErrorActionPreference='SilentlyContinue'",
+    "$a=Get-CimInstance -ClassName Win32_PerfRawData_PerfDisk_PhysicalDisk -Filter \"Name='_Total'\"",
+    "if($null -eq $a){ exit 0 }",
+    "$sw=[System.Diagnostics.Stopwatch]::StartNew()",
+    `Start-Sleep -Milliseconds ${windowMs}`,
+    "$b=Get-CimInstance -ClassName Win32_PerfRawData_PerfDisk_PhysicalDisk -Filter \"Name='_Total'\"",
+    "$sw.Stop()",
+    "if($null -eq $b){ exit 0 }",
+    "$dt=[int64](([decimal]$b.Timestamp_Sys100NS - [decimal]$a.Timestamp_Sys100NS)/10000)",
+    "[Console]::Out.WriteLine(('{0} {1} {2} {3}' -f [int64]$a.DiskWriteBytesPersec,[int64]$b.DiskWriteBytesPersec,$dt,[int64]$sw.ElapsedMilliseconds))",
+  ].join("; ");
+  try {
+    const result = spawnSync(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", script],
+      { encoding: "utf8", timeout: windowMs + 15000, windowsHide: true },
+    );
+    const tokens = String(result.stdout || "").trim().split(/\s+/).map(Number);
+    if (
+      result.status === 0 &&
+      tokens.length === 4 &&
+      tokens.every(Number.isFinite) &&
+      tokens[0] >= 0 &&
+      tokens[1] >= 0
+    ) {
+      const [before, after, counterMs, elapsedMs] = tokens;
+      const seconds = (counterMs > 0 ? counterMs : elapsedMs) / 1000;
+      const bytesPerSec = windowsRawRate(before, after, seconds);
+      if (bytesPerSec !== null) return { bytes_per_sec: bytesPerSec, method: "win-cim" };
+      return { bytes_per_sec: null, method: "win-cim", note: "raw disk counter reset during sample" };
+    }
+  } catch {
+    // Fall through to the instantaneous formatted counter below.
+  }
+  const fallback = windowsFormattedWriteRate();
+  if (fallback.bytes_per_sec !== null) {
+    return { ...fallback, note: "instantaneous CIM reading; raw counter sample unavailable" };
+  }
+  return fallback;
 }
 
 function macosIostatRate() {
@@ -447,7 +498,7 @@ export async function systemSample(sampleMs = DEFAULTS.sampleMs) {
   let sample;
   if (process.platform === "linux") sample = await linuxSystemSample(sampleMs);
   else if (process.platform === "win32") {
-    const disk = sampleMs > 0 ? windowsDiskWriteRate() : { bytes_per_sec: null, method: "skipped" };
+    const disk = sampleMs > 0 ? windowsDiskWriteRate(sampleMs) : { bytes_per_sec: null, method: "skipped" };
     sample = {
       disk,
       processes: [],
