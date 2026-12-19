@@ -14,7 +14,7 @@ No network connections, no filesystem writes, no telemetry.
 | `root` | string | none | Extra absolute state directory to scan. |
 | `roots` | string[] | none | List of extra state directories to scan. |
 | `include_defaults` | boolean | `true` | Also scan built-in harness state paths. |
-| `sample_ms` | integer 0–10000 | `2000` | Live write-rate sample window; `0` skips sampling. |
+| `sample_ms` | integer 0–10000 | `2000` | Live write-rate sample window; `0` skips sampling. Values above 0 are clamped to 100–10000 ms and the report's `sample_ms` is the effective window (with `requested_sample_ms` when clamped). |
 | `smart_device` | string | none | `smartctl` device for SMART/TBW attributes. |
 
 Arguments are validated against this schema: unknown fields, wrong types,
@@ -30,6 +30,10 @@ Supported MCP methods: `initialize`, `notifications/initialized`, `ping`,
 `initialize` negotiates one of the supported protocol versions (`2025-06-18`,
 `2025-03-26`, `2024-11-05`); an unknown requested version falls back to
 `2025-06-18`. An empty JSON-RPC batch returns a `-32600` invalid-request error.
+Requests without an `id` are JSON-RPC notifications and never receive a
+response, including `initialize`, `ping`, `tools/list`, `resources/list`,
+`prompts/list`, and `tools/call`; a batch containing only notifications writes
+nothing, and a mixed batch returns only the request responses.
 
 ## Client setup
 

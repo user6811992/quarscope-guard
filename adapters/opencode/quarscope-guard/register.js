@@ -105,25 +105,192 @@ function hasDiskWriteTarget(text) {
   return hasRedirectDiskTarget(text) || hasTeeDiskTarget(text);
 }
 
+function maskQuotedShell(text) {
+  const chars = String(text).split("");
+  let quote = null;
+  for (let i = 0; i < chars.length; i += 1) {
+    const ch = chars[i];
+    if (quote) {
+      if (ch === "\\" && quote === '"' && i + 1 < chars.length) {
+        chars[i] = " ";
+        chars[i + 1] = " ";
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      chars[i] = " ";
+      continue;
+    }
+    if (ch === "\\" && i + 1 < chars.length) {
+      chars[i] = " ";
+      chars[i + 1] = " ";
+      i += 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      chars[i] = " ";
+    }
+  }
+  return chars.join("");
+}
+
+function splitShellPipelines(command) {
+  const text = String(command);
+  const pipelines = [];
+  let stages = [];
+  let current = "";
+  let quote = null;
+  const endStage = () => {
+    if (current.trim()) stages.push(current.trim());
+    current = "";
+  };
+  const endPipeline = () => {
+    endStage();
+    if (stages.length) pipelines.push(stages);
+    stages = [];
+  };
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (quote) {
+      current += ch;
+      if (ch === "\\" && quote === '"' && i + 1 < text.length) {
+        current += text[i + 1];
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < text.length) {
+      current += ch + text[i + 1];
+      i += 1;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === "\n" || ch === ";") {
+      endPipeline();
+      if (ch === ";" && text[i + 1] === ";") i += 1;
+      continue;
+    }
+    if (ch === "|") {
+      if (text[i + 1] === "|") {
+        endPipeline();
+        i += 1;
+        continue;
+      }
+      endStage();
+      if (text[i + 1] === "&") i += 1;
+      continue;
+    }
+    if (ch === "&") {
+      if (text[i + 1] === "&") {
+        endPipeline();
+        i += 1;
+        continue;
+      }
+      if (text[i - 1] !== ">" && text[i - 1] !== "<" && text[i + 1] !== ">") {
+        endPipeline();
+        continue;
+      }
+    }
+    current += ch;
+  }
+  endPipeline();
+  return pipelines;
+}
+
+function firstCommandWord(stage) {
+  let rest = String(stage).trim().replace(/^[({]\s*/, "");
+  while (/^[A-Za-z_][A-Za-z0-9_]*=\S*\s+/.test(rest)) {
+    rest = rest.replace(/^[A-Za-z_][A-Za-z0-9_]*=\S*\s+/, "");
+  }
+  const match = /^([^\s;|&<>()]+)/.exec(rest);
+  return match ? match[1] : "";
+}
+
+function isYesCommand(stage) {
+  const word = firstCommandWord(stage).toLowerCase();
+  return word === "yes" || word === "yes.exe";
+}
+
 const UNBOUNDED_LOOP_RE = /\bwhile\s+(?:true\b|:)/gi;
+const LOOP_TOKEN_RE = /\b(?:do|done)\b/gi;
+
+function isShellCommandPosition(masked, index) {
+  let cursor = index - 1;
+  while (cursor >= 0 && /\s/.test(masked[cursor])) cursor -= 1;
+  if (cursor < 0) return true;
+  return /[;\n|&({]/.test(masked[cursor]);
+}
+
+function findLoopBody(command, fromIndex) {
+  const masked = maskQuotedShell(command);
+  LOOP_TOKEN_RE.lastIndex = fromIndex;
+  let match;
+  let bodyStart = -1;
+  while ((match = LOOP_TOKEN_RE.exec(masked))) {
+    if (match[0].toLowerCase() !== "do") continue;
+    if (!isShellCommandPosition(masked, match.index)) continue;
+    bodyStart = match.index + match[0].length;
+    break;
+  }
+  if (bodyStart !== -1) {
+    let depth = 1;
+    LOOP_TOKEN_RE.lastIndex = bodyStart;
+    while ((match = LOOP_TOKEN_RE.exec(masked))) {
+      if (!isShellCommandPosition(masked, match.index)) continue;
+      if (match[0].toLowerCase() === "do") {
+        depth += 1;
+      } else {
+        depth -= 1;
+        if (depth === 0) return command.slice(bodyStart, match.index);
+      }
+    }
+    return command.slice(bodyStart);
+  }
+  const brace = masked.indexOf("{", fromIndex);
+  if (brace !== -1) {
+    let depth = 1;
+    for (let i = brace + 1; i < masked.length; i += 1) {
+      if (masked[i] === "{") depth += 1;
+      else if (masked[i] === "}") {
+        depth -= 1;
+        if (depth === 0) return command.slice(brace + 1, i);
+      }
+    }
+    return command.slice(brace + 1);
+  }
+  return null;
+}
 
 function unboundedLoopWritesDisk(command) {
+  const text = String(command);
   UNBOUNDED_LOOP_RE.lastIndex = 0;
   let match;
-  while ((match = UNBOUNDED_LOOP_RE.exec(command))) {
-    const window = command.slice(match.index, match.index + match[0].length + 240);
-    if (hasDiskWriteTarget(window)) return true;
+  while ((match = UNBOUNDED_LOOP_RE.exec(text))) {
+    const body = findLoopBody(text, match.index + match[0].length);
+    if (body !== null && hasDiskWriteTarget(body)) return true;
   }
   return false;
 }
 
 function yesStreamWritesDisk(command) {
-  if (!/\byes\b/i.test(command)) return false;
-  const pipe = command.indexOf("|");
-  if (pipe === -1) return false;
-  const downstream = command.slice(pipe + 1);
-  if (hasTeeDiskTarget(downstream)) return true;
-  return /\bhead\b/i.test(downstream) && hasRedirectDiskTarget(downstream);
+  for (const pipeline of splitShellPipelines(command)) {
+    for (let index = 0; index < pipeline.length; index += 1) {
+      const stage = pipeline[index];
+      if (!isYesCommand(stage)) continue;
+      if (hasRedirectDiskTarget(stage)) return true;
+      const downstream = pipeline.slice(index + 1).join(" | ");
+      if (!downstream) continue;
+      if (hasTeeDiskTarget(downstream) || hasRedirectDiskTarget(downstream)) return true;
+    }
+  }
+  return false;
 }
 
 export const WASTE_PATTERNS = [

@@ -28,7 +28,7 @@ exit `2`. Consumers should check `findings` / `status` rather than the exit code
 |---|---|---|
 | `--root <dir>` | none | Add a state directory to scan (repeatable). Labels it `custom`. |
 | `--no-defaults` | off | Skip built-in harness state paths. |
-| `--sample-ms <ms>` | `2000` | Disk write-rate sample window, clamped to 100–10000 ms (`0` skips the live sample). |
+| `--sample-ms <ms>` | `2000` | Disk write-rate sample window, clamped to 100–10000 ms (`0` skips the live sample). The report's `sample_ms` is the effective window; when a request was clamped it also includes `requested_sample_ms`. |
 | `--warn-mbps <n>` | `0.375` | Warn threshold in MiB/s. |
 | `--crit-mbps <n>` | `2` | Critical threshold in MiB/s. |
 | `--wal-warn-mb <n>` | `64` | SQLite WAL size warning threshold in MiB. |
@@ -61,10 +61,10 @@ explicitly passed root that is itself a symlink is resolved and scanned. `.git`,
 ```jsonc
 {
   "ok": true,
-  "version": "0.1.3",
+  "version": "0.1.4",
   "timestamp": "2026-12-18T20:00:00.000Z",
   "platform": "linux",
-  "sample_ms": 2000,
+  "sample_ms": 2000, // effective window; requested_sample_ms appears only when clamped
   "disk_write": {
     "bytes_per_sec": 12400,
     "gib_per_day": 1.0,

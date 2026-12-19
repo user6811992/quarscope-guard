@@ -128,13 +128,8 @@ function toolInputToOptions(args = {}) {
 }
 
 export function createMcpHandler({ runReport = buildReport } = {}) {
-  return async function handle(message) {
-    if (!message || message.jsonrpc !== "2.0") {
-      return rpcError(null, -32600, "invalid JSON-RPC 2.0 request");
-    }
+  async function dispatch(message) {
     const { id, method, params } = message;
-    if (typeof method !== "string") return rpcError(id ?? null, -32600, "missing method");
-    const isNotification = id === undefined || id === null;
     try {
       if (method === "notifications/initialized" || method.startsWith("notifications/")) {
         return null;
@@ -180,11 +175,25 @@ export function createMcpHandler({ runReport = buildReport } = {}) {
           });
         }
       }
-      if (isNotification) return null;
       return rpcError(id, -32601, `method not found: ${method}`);
     } catch (error) {
-      return isNotification ? null : rpcError(id, -32603, String(error?.message || error));
+      return rpcError(id ?? null, -32603, String(error?.message || error));
     }
+  }
+
+  return async function handle(message) {
+    const isNotification =
+      message !== null &&
+      typeof message === "object" &&
+      (message.id === undefined || message.id === null);
+    if (!message || message.jsonrpc !== "2.0") {
+      return isNotification ? null : rpcError(null, -32600, "invalid JSON-RPC 2.0 request");
+    }
+    if (typeof message.method !== "string") {
+      return isNotification ? null : rpcError(message.id ?? null, -32600, "missing method");
+    }
+    const response = await dispatch(message);
+    return isNotification ? null : response;
   };
 }
 

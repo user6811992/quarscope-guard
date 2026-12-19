@@ -1,7 +1,7 @@
 ---
 name: quarscope-guard
 description: Audit and reduce agent-caused SSD write amplification (runaway logs, SQLite WAL churn, idle loops). Use when the user mentions SSD wear, disk writes, write amplification, storage, or after long unattended/background jobs.
-version: 0.1.3
+version: 0.1.4
 author: QuarScope
 license: MIT
 ---

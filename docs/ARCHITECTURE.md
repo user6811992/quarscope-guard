@@ -31,7 +31,9 @@ tests/                      node:test suites for core and MCP
    - `.log` file totals and largest logs
    - largest files and files modified in the last 120 seconds
    - threshold findings (`sqlite-wal-large`, `log-large`, `state-root-large`)
-3. `systemSample()` samples the host write counter for `sample_ms`:
+3. `effectiveSampleMs()` normalizes a requested live window: `0` skips, and
+   any positive value is rounded and clamped to 100–10000 ms.
+   `systemSample()` samples the host write counter for that window:
    - Linux: before/after `/proc/diskstats` plus `/proc/<pid>/io` `write_bytes`
      deltas for readable processes → `process_writers`
    - Windows: `Win32_PerfRawData_PerfDisk_PhysicalDisk` `_Total`
@@ -41,8 +43,9 @@ tests/                      node:test suites for core and MCP
    - macOS: BSD `iostat -d -w 1 -c 2 disk0` combined throughput (fixed 1 s
      interval)
 4. `buildReport()` adds write-rate findings, sets `status` (`ok`/`warn`/
-   `critical`), optionally attaches `smart` attributes via `smartctl -A`, and
-   returns JSON.
+   `critical`), reports the effective `sample_ms` (and `requested_sample_ms`
+   when the request was clamped), optionally attaches `smart` attributes via
+   `smartctl -A`, and returns JSON.
 5. The MCP server wraps `buildReport()` in `quarscope_guard`; adapters either
    spawn the CLI or call the MCP server.
 

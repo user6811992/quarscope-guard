@@ -15,14 +15,18 @@ Returns JSON from `quarscope-guard report`:
 - `thresholds`: active limits
 
 Arguments: optional `root` (extra state directory) and `sample_ms` (0-10000;
-0 skips the live sample). Read-only: never deletes files or stops processes.
+0 skips the live sample; positive values are clamped to 100-10000 ms and the
+report's `sample_ms` is the effective window). Read-only: never deletes files
+or stops processes.
 
 ## `execute.before` hook
 
 Blocks high-confidence shell commands that create unbounded log writers
-(`while true`/`while :` loops or `yes` streams redirected to a disk file;
-`/dev/null` and Windows `NUL` sinks are ignored, quoted or unquoted). Set
-`QUARSCOPE_GUARD_BLOCK=0` to disable the block. Bounded commands pass through.
+(`while true`/`while :` loops whose `do ... done` body writes to a disk file,
+or `yes` in command position piped/redirected to a disk file; `/dev/null` and
+Windows `NUL` sinks are ignored, quoted or unquoted). Set
+`QUARSCOPE_GUARD_BLOCK=0` to disable the block. Bounded commands pass through,
+including commands that merely mention `yes` as an argument.
 
 ## Install
 

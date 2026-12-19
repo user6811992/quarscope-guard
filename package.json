@@ -1,6 +1,6 @@
 {
   "name": "quarscope-guard",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "QuarScope Guard - local-first write-amplification guard for AI agent harnesses",
   "type": "module",
   "license": "MIT",

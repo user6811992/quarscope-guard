@@ -27,6 +27,12 @@ export const DEFAULTS = {
   processTop: 8,
 };
 
+export function effectiveSampleMs(sampleMs = DEFAULTS.sampleMs) {
+  const requested = Number(sampleMs);
+  if (!Number.isFinite(requested) || requested <= 0) return 0;
+  return Math.min(Math.max(Math.round(requested), 100), 10000);
+}
+
 const SKIP_DIRS = new Set([".git", "node_modules", "__pycache__", ".venv"]);
 const DISK_RE = /^(sd[a-z]+|hd[a-z]+|vd[a-z]+|xvd[a-z]+|nvme\d+n\d+|mmcblk\d+|md\d+)$/;
 const SMART_KEYS = /(Data Units Written|Percentage Used|Total_LBAs_Written|Wear_Leveling_Count|Available Spare|Media and Data Integrity Errors|Critical Warning|Power_On_Hours|Unsafe_Shutdowns)/i;
@@ -379,7 +385,7 @@ async function linuxSystemSample(sampleMs) {
     const beforeDisk = parseDiskstats(fs.readFileSync("/proc/diskstats", "utf8"));
     const beforeProc = readProcIo();
     const started = Date.now();
-    await sleep(Math.min(Math.max(sampleMs, 100), 10000));
+    await sleep(effectiveSampleMs(sampleMs));
     const afterDisk = parseDiskstats(fs.readFileSync("/proc/diskstats", "utf8"));
     const afterProc = readProcIo();
     const seconds = Math.max(0.001, (Date.now() - started) / 1000);
@@ -432,7 +438,7 @@ function windowsFormattedWriteRate() {
 }
 
 function windowsDiskWriteRate(sampleMs = DEFAULTS.sampleMs) {
-  const windowMs = Math.min(Math.max(Math.round(sampleMs), 100), 10000);
+  const windowMs = effectiveSampleMs(sampleMs);
   const script = [
     "$ErrorActionPreference='SilentlyContinue'",
     "$a=Get-CimInstance -ClassName Win32_PerfRawData_PerfDisk_PhysicalDisk -Filter \"Name='_Total'\"",
@@ -495,17 +501,18 @@ function macosIostatRate() {
 }
 
 export async function systemSample(sampleMs = DEFAULTS.sampleMs) {
+  const windowMs = effectiveSampleMs(sampleMs);
   let sample;
-  if (process.platform === "linux") sample = await linuxSystemSample(sampleMs);
+  if (process.platform === "linux") sample = await linuxSystemSample(windowMs);
   else if (process.platform === "win32") {
-    const disk = sampleMs > 0 ? windowsDiskWriteRate(sampleMs) : { bytes_per_sec: null, method: "skipped" };
+    const disk = windowMs > 0 ? windowsDiskWriteRate(windowMs) : { bytes_per_sec: null, method: "skipped" };
     sample = {
       disk,
       processes: [],
       process_note: "per-process write attribution is not available on Windows; use Resource Monitor/ETW",
     };
   } else if (process.platform === "darwin") {
-    const disk = sampleMs > 0 ? macosIostatRate() : { bytes_per_sec: null, method: "skipped" };
+    const disk = windowMs > 0 ? macosIostatRate() : { bytes_per_sec: null, method: "skipped" };
     sample = {
       disk,
       processes: [],
@@ -555,9 +562,11 @@ export function readSmart(smartDevice) {
 export async function buildReport(options = {}) {
   const opts = { ...DEFAULTS, ...options };
   if (!Array.isArray(opts.roots)) opts.roots = [];
+  const requestedSampleMs = opts.sampleMs === undefined ? DEFAULTS.sampleMs : opts.sampleMs;
+  const sampleMs = effectiveSampleMs(requestedSampleMs);
   const rootEntries = collectRoots(opts);
   const roots = rootEntries.map((root) => scanRoot(root, opts));
-  const sample = await systemSample(opts.sampleMs);
+  const sample = await systemSample(sampleMs);
   const disk = sample.disk;
   const findings = roots.flatMap((root) => root.findings || []);
 
@@ -590,7 +599,8 @@ export async function buildReport(options = {}) {
     version: VERSION,
     timestamp: new Date().toISOString(),
     platform: process.platform,
-    sample_ms: opts.sampleMs,
+    sample_ms: sampleMs,
+    ...(requestedSampleMs !== sampleMs ? { requested_sample_ms: requestedSampleMs } : {}),
     disk_write: disk,
     process_writers: sample.processes || [],
     process_note: sample.process_note || null,
@@ -663,7 +673,7 @@ Usage:
 Options:
   --root <dir>         Add a state directory to scan (repeatable)
   --no-defaults        Skip built-in harness state paths
-  --sample-ms <ms>     Disk write-rate sample window (default ${DEFAULTS.sampleMs}; 0 skips)
+  --sample-ms <ms>     Disk write-rate sample window (default ${DEFAULTS.sampleMs}; 0 skips; clamped 100-10000)
   --warn-mbps <n>      Warn threshold in MiB/s (default ${DEFAULTS.warnBps / 1048576})
   --crit-mbps <n>      Critical threshold in MiB/s (default ${DEFAULTS.critBps / 1048576})
   --wal-warn-mb <n>    SQLite WAL size warning threshold (default ${DEFAULTS.walWarnBytes / 1048576})

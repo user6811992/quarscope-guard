@@ -14,6 +14,7 @@ import {
   defaultRootDefs,
   scanRoot,
   buildReport,
+  effectiveSampleMs,
   parseArgs,
   windowsRawRate,
   systemSample,
@@ -157,6 +158,29 @@ test("buildReport returns ok for a small quiet root", async () => {
     assert.equal(report.roots[0].scanned_bytes, 5);
     assert.ok(Array.isArray(report.process_writers));
     assert.ok(typeof report.process_note === "string");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("effectiveSampleMs clamps live windows while keeping 0 as skipped", () => {
+  assert.equal(effectiveSampleMs(0), 0);
+  assert.equal(effectiveSampleMs(-5), 0);
+  assert.equal(effectiveSampleMs(1), 100);
+  assert.equal(effectiveSampleMs(99.4), 100);
+  assert.equal(effectiveSampleMs(200), 200);
+  assert.equal(effectiveSampleMs(12000), 10000);
+});
+
+test("buildReport reports the effective sample window and the clamped request", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "quarscope-guard-sample-"));
+  try {
+    const low = await buildReport({ roots: [root], includeDefaults: false, sampleMs: 1 });
+    assert.equal(low.sample_ms, 100);
+    assert.equal(low.requested_sample_ms, 1);
+    const skipped = await buildReport({ roots: [root], includeDefaults: false, sampleMs: 0 });
+    assert.equal(skipped.sample_ms, 0);
+    assert.equal(skipped.requested_sample_ms, undefined);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

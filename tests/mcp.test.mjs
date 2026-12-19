@@ -107,6 +107,62 @@ test("MCP tools/call rejects arguments that violate the advertised schema", asyn
   assert.equal(calls, 2);
 });
 
+test("MCP suppresses responses to JSON-RPC notifications for known methods", async () => {
+  let calls = 0;
+  const handle = createMcpHandler({
+    runReport: async (options) => {
+      calls += 1;
+      return { ok: true, options };
+    },
+  });
+  const notifications = [
+    { jsonrpc: "2.0", method: "initialize", params: { protocolVersion: "2025-06-18" } },
+    { jsonrpc: "2.0", method: "ping" },
+    { jsonrpc: "2.0", method: "tools/list" },
+    { jsonrpc: "2.0", method: "resources/list" },
+    { jsonrpc: "2.0", method: "prompts/list" },
+    {
+      jsonrpc: "2.0",
+      method: "tools/call",
+      params: { name: TOOL_NAME, arguments: { sample_ms: 0, include_defaults: false } },
+    },
+    { jsonrpc: "2.0", method: "tools/call", params: { name: "unknown", arguments: {} } },
+    { jsonrpc: "2.0", method: "notifications/initialized" },
+    { jsonrpc: "2.0", method: "unknown/method" },
+  ];
+  for (const message of notifications) {
+    assert.equal(await handle(message), null, JSON.stringify(message));
+  }
+  assert.equal(calls, 1, "a tools/call notification still runs the report without answering");
+});
+
+test("MCP server drops notification responses from single lines and batches", async () => {
+  const { code, stderr, messages } = await runMcp([
+    { jsonrpc: "2.0", method: "ping" },
+    { jsonrpc: "2.0", method: "tools/list" },
+    {
+      jsonrpc: "2.0",
+      method: "tools/call",
+      params: { name: TOOL_NAME, arguments: { sample_ms: 0, include_defaults: false } },
+    },
+    { jsonrpc: "2.0", method: "tools/call", params: { name: "unknown", arguments: {} } },
+    { jsonrpc: "2.0", id: 1, method: "ping" },
+    [
+      { jsonrpc: "2.0", method: "ping" },
+      { jsonrpc: "2.0", id: 2, method: "tools/list" },
+      { jsonrpc: "2.0", method: "tools/list" },
+    ],
+    [{ jsonrpc: "2.0", method: "ping" }],
+  ]);
+  assert.equal(code, 0, stderr);
+  assert.equal(messages.length, 2, JSON.stringify(messages));
+  assert.equal(messages[0].id, 1);
+  assert.ok(Array.isArray(messages[1]));
+  assert.equal(messages[1].length, 1);
+  assert.equal(messages[1][0].id, 2);
+  assert.equal(messages[1][0].result.tools[0].name, TOOL_NAME);
+});
+
 test("MCP initialize negotiates a supported protocol version", async () => {
   const handle = createMcpHandler({ runReport: async () => ({ ok: true }) });
   const known = await handle({

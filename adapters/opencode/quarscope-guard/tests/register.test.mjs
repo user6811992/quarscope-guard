@@ -88,6 +88,38 @@ test("findWastefulCommand matches unbounded disk writers only", () => {
   }
 });
 
+test("hook detectors ignore bounded yes arguments and inspect only the real loop body (#10, #11)", () => {
+  for (const command of [
+    'echo "yes" | tee out.txt',
+    "echo yes | tee out.txt",
+    "grep -w yes file.txt | tee out.txt",
+    'printf "yes\\n" | tee out.txt',
+    "echo yes && echo done > file.txt",
+    "while true; do echo x > /dev/null; done; echo done > file.txt",
+    "while true; do echo x > /dev/null; done; echo x > /tmp/within-window.log",
+    "while true; do echo x > /dev/null; done",
+    "while true; do echo done; done",
+  ]) {
+    assert.equal(findWastefulCommand({ command }), null, command);
+  }
+  const longPad = "true; ".repeat(60);
+  for (const command of [
+    "yes hello | tee /tmp/x.log",
+    "yes hello | tee -a log.txt",
+    "yes hello | head -n 5 > /tmp/out.log",
+    "yes hello > /tmp/direct.log",
+    "echo hi && yes hello | tee /tmp/tail.log",
+    "while true; do echo " + "x".repeat(260) + " >> /tmp/long.log; done",
+    "while true; do " + longPad + "echo x >> /tmp/late.log; done",
+    "while true; do echo x > /dev/null; done; while true; do echo y >> /tmp/second.log; done",
+    "while true; do echo done >> /tmp/log.txt; done",
+  ]) {
+    const found = findWastefulCommand({ command });
+    assert.ok(found, command);
+    assert.match(found.id, /^(unbounded-log-loop|yes-log-loop)$/, command);
+  }
+});
+
 test("buildCliArgs maps root and sample_ms", () => {
   assert.deepEqual(buildCliArgs({ root: "/tmp/data", sample_ms: 500 }), [
     "report",
