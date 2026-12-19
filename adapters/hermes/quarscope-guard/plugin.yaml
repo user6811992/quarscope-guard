@@ -1,5 +1,5 @@
 name: quarscope-guard
-version: "0.1.1"
+version: "0.1.2"
 description: "Audit agent-caused SSD write pressure (system write rate, SQLite WAL, logs, caches, per-process writers) and guide prevention. Read-only; never deletes files or kills processes."
 author: QuarScope
 license: MIT

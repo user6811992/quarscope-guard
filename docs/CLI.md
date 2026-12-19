@@ -60,7 +60,7 @@ Missing directories are skipped. Symlinks are not followed; `.git`,
 ```jsonc
 {
   "ok": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "timestamp": "2026-12-18T20:00:00.000Z",
   "platform": "linux",
   "sample_ms": 2000,
