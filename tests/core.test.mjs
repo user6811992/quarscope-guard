@@ -19,6 +19,7 @@ import {
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BIN = path.join(ROOT, "bin", "quarscope-guard.mjs");
+const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
 
 test("parseDiskstats sums whole disks and ignores partitions and loops", () => {
   const text = [
@@ -158,6 +159,30 @@ test("parseArgs parses report and mcp options", () => {
   assert.equal(args.includeDefaults, false);
   assert.equal(parseArgs(["mcp"]).command, "mcp");
   assert.equal(parseArgs(["--version"]).version, true);
+});
+
+test("version surfaces match package.json", () => {
+  assert.equal(VERSION, PKG.version);
+
+  const version = spawnSync(process.execPath, [BIN, "--version"], {
+    encoding: "utf8",
+    timeout: 15000,
+  });
+  assert.equal(version.status, 0, version.stderr);
+  assert.equal(version.stdout.trim(), PKG.version);
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "quarscope-guard-version-"));
+  try {
+    const result = spawnSync(
+      process.execPath,
+      [BIN, "report", "--root", root, "--no-defaults", "--sample-ms", "0"],
+      { encoding: "utf8", timeout: 15000 },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).version, PKG.version);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("CLI prints version and JSON report", () => {
