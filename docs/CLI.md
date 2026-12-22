@@ -61,7 +61,7 @@ explicitly passed root that is itself a symlink is resolved and scanned. `.git`,
 ```jsonc
 {
   "ok": true,
-  "version": "0.1.4",
+  "version": "0.1.5",
   "timestamp": "2026-12-18T20:00:00.000Z",
   "platform": "linux",
   "sample_ms": 2000, // effective window; requested_sample_ms appears only when clamped

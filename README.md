@@ -16,6 +16,12 @@ skill/hook/MCP tool to avoid wearing out consumer SSDs.
   Codex CLI, Claude Code, Cursor, Gemini/Antigravity, and Aider state roots.
 - **CLI + MCP server + native plugins/skills** for any agent workflow.
 
+QuarScope Guard is part of the [QuarScope](https://quarscope.com/) family:
+[QuarScope Harness](https://quarscope.com/) is a local-first coding and
+reverse-engineering agent harness, and
+[QuarScope RE](https://quarscope.com/#quarscope-re) is an offline static
+triage workspace. Guard runs standalone and has no dependency on either.
+
 ## Why
 
 Agent tools can write far more than the files they appear to save: SQLite WAL
@@ -48,7 +54,7 @@ Sample output (abridged):
 ```json
 {
   "ok": true,
-  "version": "0.1.4",
+  "version": "0.1.5",
   "platform": "linux",
   "disk_write": { "bytes_per_sec": 12400, "gib_per_day": 1.0, "method": "proc-diskstats" },
   "process_writers": [

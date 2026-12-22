@@ -1,11 +1,11 @@
 {
   "name": "quarscope-guard",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "QuarScope Guard - local-first write-amplification guard for AI agent harnesses",
   "type": "module",
   "license": "MIT",
   "author": "QuarScope",
-  "homepage": "https://github.com/user6811992/quarscope-guard",
+  "homepage": "https://quarscope.com/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/user6811992/quarscope-guard.git"
